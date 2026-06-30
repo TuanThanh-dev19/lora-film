@@ -122,8 +122,8 @@ public class RoomServiceImpl implements RoomService {
             throw new BusinessException("Room name already exists", "ROOM_ALREADY_EXISTS", HttpStatus.CONFLICT);
         }
 
-        int currentSeats = seatRepository.countByRoomId(roomId);
-        if (currentSeats > 0 && !request.getTotalSeats().equals(currentSeats)) {
+        long currentSeats = seatRepository.countByRoomId(roomId);
+        if (currentSeats > 0 && request.getTotalSeats() != currentSeats) {
             throw new BusinessException("Total seats update mismatch with existing seats", "ROOM_TOTAL_SEATS_MISMATCH", HttpStatus.CONFLICT);
         }
 

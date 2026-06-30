@@ -11,4 +11,8 @@ public interface RoomRepository extends JpaRepository<Room, Integer>, JpaSpecifi
     boolean existsByRoomNameIgnoreCase(String roomName);
     
     boolean existsByRoomNameIgnoreCaseAndIdNot(String roomName, Integer id);
+    
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("SELECT r FROM Room r WHERE r.id = :id")
+    java.util.Optional<Room> findByIdWithPessimisticLock(@org.springframework.data.repository.query.Param("id") Integer id);
 }
