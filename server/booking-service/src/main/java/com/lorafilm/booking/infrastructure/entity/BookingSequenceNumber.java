@@ -1,17 +1,25 @@
 package com.lorafilm.booking.infrastructure.entity;
 
-import com.lorafilm.booking.common.entity.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
 import jakarta.persistence.Table;
-import org.springframework.data.annotation.LastModifiedDate;
+import jakarta.persistence.UniqueConstraint;
 
-import java.time.LocalDate;
 import java.time.Instant;
+import java.time.LocalDate;
 
 @Entity
-@Table(name = "booking_sequence_numbers")
-public class BookingSequenceNumber extends BaseEntity {
+@Table(name = "booking_sequence_numbers", uniqueConstraints = @UniqueConstraint(name = "uk_sequence", columnNames = {
+        "sequence_name", "sequence_date" }))
+public class BookingSequenceNumber {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "id")
+    private Long id;
 
     @Column(name = "sequence_name", length = 100, nullable = false)
     private String sequenceName;
@@ -22,42 +30,29 @@ public class BookingSequenceNumber extends BaseEntity {
     @Column(name = "current_value", nullable = false)
     private Long currentValue = 0L;
 
-    @LastModifiedDate
     @Column(name = "updated_at")
     private Instant updatedAt;
 
-    public BookingSequenceNumber() {
+    protected BookingSequenceNumber() {
+    }
+
+    public Long getId() {
+        return id;
     }
 
     public String getSequenceName() {
         return sequenceName;
     }
 
-    public void setSequenceName(String sequenceName) {
-        this.sequenceName = sequenceName;
-    }
-
     public LocalDate getSequenceDate() {
         return sequenceDate;
-    }
-
-    public void setSequenceDate(LocalDate sequenceDate) {
-        this.sequenceDate = sequenceDate;
     }
 
     public Long getCurrentValue() {
         return currentValue;
     }
 
-    public void setCurrentValue(Long currentValue) {
-        this.currentValue = currentValue;
-    }
-
     public Instant getUpdatedAt() {
         return updatedAt;
-    }
-
-    public void setUpdatedAt(Instant updatedAt) {
-        this.updatedAt = updatedAt;
     }
 }

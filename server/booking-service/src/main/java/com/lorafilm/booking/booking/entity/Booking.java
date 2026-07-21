@@ -3,6 +3,7 @@ package com.lorafilm.booking.booking.entity;
 import com.lorafilm.booking.booking.enums.BookingStatus;
 import com.lorafilm.booking.booking.enums.PaymentStatus;
 import com.lorafilm.booking.common.entity.FullAuditableEntity;
+import com.lorafilm.booking.common.exception.InvalidBookingStatusException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -11,10 +12,24 @@ import jakarta.persistence.Table;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.EnumSet;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
 @Entity
 @Table(name = "bookings")
 public class Booking extends FullAuditableEntity {
+
+    private static final BigDecimal ZERO = BigDecimal.ZERO;
+    private static final Map<BookingStatus, Set<BookingStatus>> ALLOWED_TRANSITIONS = Map.of(
+            BookingStatus.PENDING_PAYMENT, EnumSet.of(
+                    BookingStatus.CONFIRMED, BookingStatus.CANCELLED, BookingStatus.EXPIRED),
+            BookingStatus.CONFIRMED, EnumSet.of(BookingStatus.COMPLETED, BookingStatus.REFUNDED),
+            BookingStatus.COMPLETED, EnumSet.noneOf(BookingStatus.class),
+            BookingStatus.CANCELLED, EnumSet.noneOf(BookingStatus.class),
+            BookingStatus.EXPIRED, EnumSet.noneOf(BookingStatus.class),
+            BookingStatus.REFUNDED, EnumSet.noneOf(BookingStatus.class));
 
     @Column(name = "booking_code", length = 50, nullable = false, unique = true)
     private String bookingCode;
@@ -35,22 +50,22 @@ public class Booking extends FullAuditableEntity {
     private Long auditoriumId;
 
     @Column(name = "ticket_amount", precision = 12, scale = 2, nullable = false)
-    private BigDecimal ticketAmount = BigDecimal.ZERO;
+    private BigDecimal ticketAmount = ZERO;
 
     @Column(name = "food_amount", precision = 12, scale = 2, nullable = false)
-    private BigDecimal foodAmount = BigDecimal.ZERO;
+    private BigDecimal foodAmount = ZERO;
 
     @Column(name = "service_fee", precision = 12, scale = 2, nullable = false)
-    private BigDecimal serviceFee = BigDecimal.ZERO;
+    private BigDecimal serviceFee = ZERO;
 
     @Column(name = "tax_amount", precision = 12, scale = 2, nullable = false)
-    private BigDecimal taxAmount = BigDecimal.ZERO;
+    private BigDecimal taxAmount = ZERO;
 
     @Column(name = "promotion_discount", precision = 12, scale = 2, nullable = false)
-    private BigDecimal promotionDiscount = BigDecimal.ZERO;
+    private BigDecimal promotionDiscount = ZERO;
 
     @Column(name = "voucher_discount", precision = 12, scale = 2, nullable = false)
-    private BigDecimal voucherDiscount = BigDecimal.ZERO;
+    private BigDecimal voucherDiscount = ZERO;
 
     @Column(name = "final_amount", precision = 12, scale = 2, nullable = false)
     private BigDecimal finalAmount;
@@ -102,230 +117,274 @@ public class Booking extends FullAuditableEntity {
     @Column(name = "note", columnDefinition = "TEXT")
     private String note;
 
-    public Booking() {
+    protected Booking() {
+    }
+
+    public static Booking create(String publicId,
+            String bookingCode,
+            Long userId,
+            Long showtimeId,
+            Long movieId,
+            Long cinemaId,
+            Long auditoriumId,
+            BigDecimal ticketAmount,
+            BigDecimal foodAmount,
+            BigDecimal serviceFee,
+            BigDecimal taxAmount,
+            BigDecimal promotionDiscount,
+            BigDecimal voucherDiscount,
+            String currency,
+            Instant expiresAt) {
+        requireText(publicId, "Public ID");
+        requireText(bookingCode, "Booking code");
+        requirePositive(userId, "User ID");
+        requirePositive(showtimeId, "Showtime ID");
+        requirePositive(movieId, "Movie ID");
+        requirePositive(cinemaId, "Cinema ID");
+        requirePositive(auditoriumId, "Auditorium ID");
+        Objects.requireNonNull(expiresAt, "Expiry time is required");
+
+        Booking booking = new Booking();
+        booking.setPublicId(publicId);
+        booking.bookingCode = bookingCode;
+        booking.userId = userId;
+        booking.showtimeId = showtimeId;
+        booking.movieId = movieId;
+        booking.cinemaId = cinemaId;
+        booking.auditoriumId = auditoriumId;
+        booking.ticketAmount = requireNonNegative(ticketAmount, "Ticket amount");
+        booking.foodAmount = requireNonNegative(foodAmount, "Food amount");
+        booking.serviceFee = requireNonNegative(serviceFee, "Service fee");
+        booking.taxAmount = requireNonNegative(taxAmount, "Tax amount");
+        booking.promotionDiscount = requireNonNegative(promotionDiscount, "Promotion discount");
+        booking.voucherDiscount = requireNonNegative(voucherDiscount, "Voucher discount");
+        booking.finalAmount = calculateFinalAmount(
+                booking.ticketAmount, booking.foodAmount, booking.serviceFee, booking.taxAmount,
+                booking.promotionDiscount, booking.voucherDiscount);
+        booking.currency = requireText(currency, "Currency");
+        booking.expiresAt = expiresAt;
+        booking.bookingStatus = BookingStatus.PENDING_PAYMENT;
+        booking.paymentStatus = PaymentStatus.PENDING;
+        return booking;
+    }
+
+    public void confirm(Instant occurredAt) {
+        transitionTo(BookingStatus.CONFIRMED, occurredAt);
+        confirmedAt = occurredAt;
+    }
+
+    public void cancel(Instant occurredAt, String reasonCode, String reasonDetail) {
+        transitionTo(BookingStatus.CANCELLED, occurredAt);
+        cancelledAt = occurredAt;
+        cancelReasonCode = normalize(reasonCode);
+        cancelReasonDetail = normalize(reasonDetail);
+    }
+
+    public void expire(Instant occurredAt) {
+        Objects.requireNonNull(occurredAt, "Transition time is required");
+        if (occurredAt.isBefore(expiresAt)) {
+            throw new InvalidBookingStatusException("Booking payment deadline has not been reached");
+        }
+        transitionTo(BookingStatus.EXPIRED, occurredAt);
+        expiredAt = occurredAt;
+    }
+
+    public void complete(Instant occurredAt) {
+        transitionTo(BookingStatus.COMPLETED, occurredAt);
+        completedAt = occurredAt;
+    }
+
+    public void refund(Instant occurredAt) {
+        transitionTo(BookingStatus.REFUNDED, occurredAt);
+        refundedAt = occurredAt;
+    }
+
+    public void changeStatus(
+            BookingStatus target, Instant occurredAt, String reasonCode, String reasonDetail) {
+        Objects.requireNonNull(target, "Target status is required");
+        switch (target) {
+            case CONFIRMED -> confirm(occurredAt);
+            case COMPLETED -> complete(occurredAt);
+            case CANCELLED -> cancel(occurredAt, reasonCode, reasonDetail);
+            case EXPIRED -> expire(occurredAt);
+            case REFUNDED -> refund(occurredAt);
+            case PENDING_PAYMENT -> throw new InvalidBookingStatusException(
+                    "Booking cannot transition back to PENDING_PAYMENT");
+        }
+    }
+
+    public boolean isOwnedBy(Long candidateUserId) {
+        return candidateUserId != null && candidateUserId.equals(userId);
+    }
+
+    public boolean isDeleted() {
+        return Boolean.TRUE.equals(getIsDeleted());
+    }
+
+    public boolean isTerminal() {
+        return ALLOWED_TRANSITIONS.getOrDefault(bookingStatus, Set.of()).isEmpty();
+    }
+
+    private void transitionTo(BookingStatus target, Instant occurredAt) {
+        Objects.requireNonNull(target, "Target status is required");
+        Objects.requireNonNull(occurredAt, "Transition time is required");
+        if (isDeleted()) {
+            throw new InvalidBookingStatusException("Soft-deleted booking cannot change status");
+        }
+        if (!ALLOWED_TRANSITIONS.getOrDefault(bookingStatus, Set.of()).contains(target)) {
+            throw new InvalidBookingStatusException(
+                    "Transition from " + bookingStatus + " to " + target + " is not allowed");
+        }
+        bookingStatus = target;
+    }
+
+    private static BigDecimal calculateFinalAmount(BigDecimal tickets,
+            BigDecimal food,
+            BigDecimal fee,
+            BigDecimal tax,
+            BigDecimal promotion,
+            BigDecimal voucher) {
+        BigDecimal result = tickets.add(food).add(fee).add(tax).subtract(promotion).subtract(voucher);
+        if (result.signum() < 0) {
+            throw new IllegalArgumentException("Final amount cannot be negative");
+        }
+        return result;
+    }
+
+    private static BigDecimal requireNonNegative(BigDecimal value, String field) {
+        if (value == null || value.signum() < 0) {
+            throw new IllegalArgumentException(field + " must be non-negative");
+        }
+        return value;
+    }
+
+    private static Long requirePositive(Long value, String field) {
+        if (value == null || value <= 0) {
+            throw new IllegalArgumentException(field + " must be positive");
+        }
+        return value;
+    }
+
+    private static String requireText(String value, String field) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException(field + " is required");
+        }
+        return value.trim();
+    }
+
+    private static String normalize(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 
     public String getBookingCode() {
         return bookingCode;
     }
 
-    public void setBookingCode(String bookingCode) {
-        this.bookingCode = bookingCode;
-    }
-
     public Long getUserId() {
         return userId;
-    }
-
-    public void setUserId(Long userId) {
-        this.userId = userId;
     }
 
     public Long getShowtimeId() {
         return showtimeId;
     }
 
-    public void setShowtimeId(Long showtimeId) {
-        this.showtimeId = showtimeId;
-    }
-
     public Long getMovieId() {
         return movieId;
-    }
-
-    public void setMovieId(Long movieId) {
-        this.movieId = movieId;
     }
 
     public Long getCinemaId() {
         return cinemaId;
     }
 
-    public void setCinemaId(Long cinemaId) {
-        this.cinemaId = cinemaId;
-    }
-
     public Long getAuditoriumId() {
         return auditoriumId;
-    }
-
-    public void setAuditoriumId(Long auditoriumId) {
-        this.auditoriumId = auditoriumId;
     }
 
     public BigDecimal getTicketAmount() {
         return ticketAmount;
     }
 
-    public void setTicketAmount(BigDecimal ticketAmount) {
-        this.ticketAmount = ticketAmount;
-    }
-
     public BigDecimal getFoodAmount() {
         return foodAmount;
-    }
-
-    public void setFoodAmount(BigDecimal foodAmount) {
-        this.foodAmount = foodAmount;
     }
 
     public BigDecimal getServiceFee() {
         return serviceFee;
     }
 
-    public void setServiceFee(BigDecimal serviceFee) {
-        this.serviceFee = serviceFee;
-    }
-
     public BigDecimal getTaxAmount() {
         return taxAmount;
-    }
-
-    public void setTaxAmount(BigDecimal taxAmount) {
-        this.taxAmount = taxAmount;
     }
 
     public BigDecimal getPromotionDiscount() {
         return promotionDiscount;
     }
 
-    public void setPromotionDiscount(BigDecimal promotionDiscount) {
-        this.promotionDiscount = promotionDiscount;
-    }
-
     public BigDecimal getVoucherDiscount() {
         return voucherDiscount;
-    }
-
-    public void setVoucherDiscount(BigDecimal voucherDiscount) {
-        this.voucherDiscount = voucherDiscount;
     }
 
     public BigDecimal getFinalAmount() {
         return finalAmount;
     }
 
-    public void setFinalAmount(BigDecimal finalAmount) {
-        this.finalAmount = finalAmount;
-    }
-
     public String getCurrency() {
         return currency;
-    }
-
-    public void setCurrency(String currency) {
-        this.currency = currency;
     }
 
     public BookingStatus getBookingStatus() {
         return bookingStatus;
     }
 
-    public void setBookingStatus(BookingStatus bookingStatus) {
-        this.bookingStatus = bookingStatus;
-    }
-
     public PaymentStatus getPaymentStatus() {
         return paymentStatus;
-    }
-
-    public void setPaymentStatus(PaymentStatus paymentStatus) {
-        this.paymentStatus = paymentStatus;
     }
 
     public String getPaymentMethodSnapshot() {
         return paymentMethodSnapshot;
     }
 
-    public void setPaymentMethodSnapshot(String paymentMethodSnapshot) {
-        this.paymentMethodSnapshot = paymentMethodSnapshot;
-    }
-
     public String getPaymentProvider() {
         return paymentProvider;
-    }
-
-    public void setPaymentProvider(String paymentProvider) {
-        this.paymentProvider = paymentProvider;
     }
 
     public String getPaymentReference() {
         return paymentReference;
     }
 
-    public void setPaymentReference(String paymentReference) {
-        this.paymentReference = paymentReference;
-    }
-
     public Instant getExpiresAt() {
         return expiresAt;
-    }
-
-    public void setExpiresAt(Instant expiresAt) {
-        this.expiresAt = expiresAt;
     }
 
     public Instant getConfirmedAt() {
         return confirmedAt;
     }
 
-    public void setConfirmedAt(Instant confirmedAt) {
-        this.confirmedAt = confirmedAt;
-    }
-
     public Instant getCompletedAt() {
         return completedAt;
-    }
-
-    public void setCompletedAt(Instant completedAt) {
-        this.completedAt = completedAt;
     }
 
     public Instant getCancelledAt() {
         return cancelledAt;
     }
 
-    public void setCancelledAt(Instant cancelledAt) {
-        this.cancelledAt = cancelledAt;
-    }
-
     public Instant getExpiredAt() {
         return expiredAt;
-    }
-
-    public void setExpiredAt(Instant expiredAt) {
-        this.expiredAt = expiredAt;
     }
 
     public Instant getRefundedAt() {
         return refundedAt;
     }
 
-    public void setRefundedAt(Instant refundedAt) {
-        this.refundedAt = refundedAt;
-    }
-
     public String getCancelReasonCode() {
         return cancelReasonCode;
-    }
-
-    public void setCancelReasonCode(String cancelReasonCode) {
-        this.cancelReasonCode = cancelReasonCode;
     }
 
     public String getCancelReasonDetail() {
         return cancelReasonDetail;
     }
 
-    public void setCancelReasonDetail(String cancelReasonDetail) {
-        this.cancelReasonDetail = cancelReasonDetail;
-    }
-
     public String getNote() {
         return note;
-    }
-
-    public void setNote(String note) {
-        this.note = note;
     }
 }

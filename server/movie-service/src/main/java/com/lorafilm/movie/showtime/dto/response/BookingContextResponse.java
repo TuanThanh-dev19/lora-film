@@ -9,6 +9,9 @@ import com.lorafilm.movie.showtime.dto.ShowtimeMovieDto;
 import com.lorafilm.movie.showtime.dto.ShowtimeMovieVersionDto;
 
 public class BookingContextResponse {
+    private Long movieId;
+    private Long cinemaId;
+    private Long auditoriumId;
     private BookingContextShowtimeDto showtime;
     private ShowtimeMovieDto movie;
     private ShowtimeMovieVersionDto movieVersion;
@@ -19,6 +22,13 @@ public class BookingContextResponse {
     private OffsetDateTime bookingExpiredAt;
 
     public BookingContextResponse() {}
+
+    public Long getMovieId() { return movieId; }
+    public void setMovieId(Long movieId) { this.movieId = movieId; }
+    public Long getCinemaId() { return cinemaId; }
+    public void setCinemaId(Long cinemaId) { this.cinemaId = cinemaId; }
+    public Long getAuditoriumId() { return auditoriumId; }
+    public void setAuditoriumId(Long auditoriumId) { this.auditoriumId = auditoriumId; }
 
     public BookingContextShowtimeDto getShowtime() {
         return showtime;

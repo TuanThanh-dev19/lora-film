@@ -60,4 +60,13 @@ public class BookingSecurityEvaluator {
                 .map(booking -> currentUserId.equals(booking.getUserId()))
                 .orElse(false);
     }
+
+    public boolean isOwner(String bookingPublicId, Long currentUserId) {
+        if (bookingPublicId == null || currentUserId == null) {
+            return false;
+        }
+        return bookingRepository.findByPublicIdAndIsDeletedFalse(bookingPublicId)
+                .map(booking -> currentUserId.equals(booking.getUserId()))
+                .orElse(false);
+    }
 }

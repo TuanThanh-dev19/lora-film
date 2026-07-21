@@ -13,11 +13,12 @@ import java.util.Optional;
 @Repository
 public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpecificationExecutor<Booking> {
 
-    Optional<Booking> findByPublicId(String publicId);
+    Optional<Booking> findByPublicIdAndIsDeletedFalse(String publicId);
 
-    Optional<Booking> findByBookingCode(String bookingCode);
+    Optional<Booking> findByBookingCodeAndIsDeletedFalse(String bookingCode);
 
-    Page<Booking> findByUserId(Long userId, Pageable pageable);
+    Page<Booking> findByUserIdAndIsDeletedFalse(Long userId, Pageable pageable);
 
-    Page<Booking> findByUserIdAndBookingStatus(Long userId, BookingStatus bookingStatus, Pageable pageable);
+    Page<Booking> findByUserIdAndBookingStatusAndIsDeletedFalse(
+            Long userId, BookingStatus bookingStatus, Pageable pageable);
 }

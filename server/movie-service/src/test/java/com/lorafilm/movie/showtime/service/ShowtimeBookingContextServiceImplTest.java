@@ -141,6 +141,9 @@ class ShowtimeBookingContextServiceImplTest {
         BookingContextResponse response = showtimeService.getBookingContext(10L, request);
 
         assertNotNull(response);
+        assertEquals(1L, response.getMovieId());
+        assertEquals(1L, response.getCinemaId());
+        assertEquals(1L, response.getAuditoriumId());
         assertNotNull(response.getShowtime());
         assertEquals(10L, response.getShowtime().getId());
         assertEquals(2, response.getSelectedSeats().size());

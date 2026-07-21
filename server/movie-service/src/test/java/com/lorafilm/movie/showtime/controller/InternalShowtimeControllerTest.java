@@ -66,6 +66,9 @@ class InternalShowtimeControllerTest {
         request.setSeatIds(Arrays.asList(1L, 2L));
 
         BookingContextResponse response = new BookingContextResponse();
+        response.setMovieId(20L);
+        response.setCinemaId(30L);
+        response.setAuditoriumId(40L);
         BookingContextShowtimeDto showtimeDto = new BookingContextShowtimeDto();
         showtimeDto.setId(10L);
         response.setShowtime(showtimeDto);
@@ -82,6 +85,9 @@ class InternalShowtimeControllerTest {
                 .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.movieId").value(20))
+                .andExpect(jsonPath("$.data.cinemaId").value(30))
+                .andExpect(jsonPath("$.data.auditoriumId").value(40))
                 .andExpect(jsonPath("$.data.showtime.id").value(10))
                 .andExpect(jsonPath("$.data.pricing.totalAmount").value(200000));
     }

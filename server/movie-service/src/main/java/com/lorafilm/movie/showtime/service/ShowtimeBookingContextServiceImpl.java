@@ -44,10 +44,10 @@ public class ShowtimeBookingContextServiceImpl implements ShowtimeBookingContext
     private final ShowtimeMapper showtimeMapper;
 
     public ShowtimeBookingContextServiceImpl(ShowtimeRepository showtimeRepository,
-                               ShowtimePriceRepository showtimePriceRepository,
-                               ShowtimeBlockedSeatRepository showtimeBlockedSeatRepository,
-                               SeatService seatService,
-                               ShowtimeMapper showtimeMapper) {
+            ShowtimePriceRepository showtimePriceRepository,
+            ShowtimeBlockedSeatRepository showtimeBlockedSeatRepository,
+            SeatService seatService,
+            ShowtimeMapper showtimeMapper) {
         this.showtimeRepository = showtimeRepository;
         this.showtimePriceRepository = showtimePriceRepository;
         this.showtimeBlockedSeatRepository = showtimeBlockedSeatRepository;
@@ -63,7 +63,8 @@ public class ShowtimeBookingContextServiceImpl implements ShowtimeBookingContext
                 .orElseThrow(() -> new ResourceNotFoundException("Showtime not found"));
 
         if (showtime.getStatus() != ShowtimeStatus.OPEN_FOR_BOOKING) {
-            throw new BusinessException(ErrorCode.INVALID_SHOWTIME_STATUS_TRANSITION, "Showtime is not open for booking");
+            throw new BusinessException(ErrorCode.INVALID_SHOWTIME_STATUS_TRANSITION,
+                    "Showtime is not open for booking");
         }
 
         Set<Long> uniqueSeatIds = new java.util.HashSet<>(request.getSeatIds());
@@ -72,7 +73,7 @@ public class ShowtimeBookingContextServiceImpl implements ShowtimeBookingContext
         }
 
         List<Seat> seats = seatService.getSeatsByIds(request.getSeatIds());
-        
+
         if (seats == null || seats.isEmpty() || seats.size() != request.getSeatIds().size()) {
             throw new ResourceNotFoundException("One or more seats not found");
         }
@@ -81,18 +82,21 @@ public class ShowtimeBookingContextServiceImpl implements ShowtimeBookingContext
         Map<Long, ShowtimePrice> priceMap = prices.stream()
                 .collect(Collectors.toMap(p -> p.getSeatType().getId(), p -> p));
 
-        List<ShowtimeBlockedSeat> blockedSeats = showtimeBlockedSeatRepository.findByShowtimeIdAndStatus(showtime.getId(), ActionStatus.ACTIVE);
+        List<ShowtimeBlockedSeat> blockedSeats = showtimeBlockedSeatRepository
+                .findByShowtimeIdAndStatus(showtime.getId(), ActionStatus.ACTIVE);
         Set<Long> blockedSeatIds = blockedSeats.stream().map(b -> b.getSeat().getId()).collect(Collectors.toSet());
 
         for (Seat seat : seats) {
             if (!seat.getAuditorium().getId().equals(showtime.getAuditorium().getId())) {
-                throw new BusinessException(ErrorCode.SEAT_BELONGS_TO_ANOTHER_AUDITORIUM, "Seat " + seat.getId() + " belongs to another auditorium");
+                throw new BusinessException(ErrorCode.SEAT_BELONGS_TO_ANOTHER_AUDITORIUM,
+                        "Seat " + seat.getId() + " belongs to another auditorium");
             }
             if (seat.getStatus() != SeatStatus.ACTIVE) {
                 throw new BusinessException(ErrorCode.SEAT_INACTIVE, "Seat " + seat.getId() + " is inactive");
             }
             if (blockedSeatIds.contains(seat.getId())) {
-                throw new BusinessException(ErrorCode.SEAT_BLOCKED_FOR_SHOWTIME, "Seat " + seat.getId() + " is blocked for this showtime");
+                throw new BusinessException(ErrorCode.SEAT_BLOCKED_FOR_SHOWTIME,
+                        "Seat " + seat.getId() + " is blocked for this showtime");
             }
         }
 
@@ -103,7 +107,8 @@ public class ShowtimeBookingContextServiceImpl implements ShowtimeBookingContext
         for (Seat seat : seats) {
             ShowtimePrice showtimePrice = priceMap.get(seat.getSeatType().getId());
             if (showtimePrice == null) {
-                throw new BusinessException(ErrorCode.SHOWTIME_PRICE_MISSING, "Missing price for seat type: " + seat.getSeatType().getCode());
+                throw new BusinessException(ErrorCode.SHOWTIME_PRICE_MISSING,
+                        "Missing price for seat type: " + seat.getSeatType().getCode());
             }
 
             BookingContextSeatDto seatDto = new BookingContextSeatDto();
@@ -119,12 +124,15 @@ public class ShowtimeBookingContextServiceImpl implements ShowtimeBookingContext
         }
 
         BookingContextResponse response = new BookingContextResponse();
+        response.setMovieId(showtime.getMovie().getId());
+        response.setCinemaId(showtime.getCinema().getId());
+        response.setAuditoriumId(showtime.getAuditorium().getId());
 
         BookingContextShowtimeDto showtimeDto = new BookingContextShowtimeDto();
         showtimeDto.setId(showtime.getId());
         showtimeDto.setPublicId(showtime.getPublicId());
         showtimeDto.setStatus(showtime.getStatus().name());
-        
+
         java.time.ZoneId zoneId = java.time.ZoneId.of(showtime.getCinema().getTimezone());
         showtimeDto.setStartAt(OffsetDateTime.ofInstant(showtime.getStartTime(), zoneId));
         showtimeDto.setEndAt(OffsetDateTime.ofInstant(showtime.getEndTime(), zoneId));
@@ -139,7 +147,9 @@ public class ShowtimeBookingContextServiceImpl implements ShowtimeBookingContext
         ShowtimeMovieVersionDto versionDto = new ShowtimeMovieVersionDto();
         versionDto.setPublicId(showtime.getMovieVersion().getPublicId());
         versionDto.setVersionName(showtime.getMovieVersion().getVersionName());
-        versionDto.setFormat(showtime.getMovieVersion().getFormat() != null ? showtime.getMovieVersion().getFormat().getValue() : null);
+        versionDto.setFormat(
+                showtime.getMovieVersion().getFormat() != null ? showtime.getMovieVersion().getFormat().getValue()
+                        : null);
         versionDto.setAudioLanguage(showtime.getMovieVersion().getAudioLanguage());
         versionDto.setSubtitleLanguage(showtime.getMovieVersion().getSubtitleLanguage());
         response.setMovieVersion(versionDto);
@@ -154,8 +164,12 @@ public class ShowtimeBookingContextServiceImpl implements ShowtimeBookingContext
         ShowtimeAuditoriumDto auditoriumDto = new ShowtimeAuditoriumDto();
         auditoriumDto.setPublicId(showtime.getAuditorium().getPublicId());
         auditoriumDto.setName(showtime.getAuditorium().getName());
-        auditoriumDto.setScreenType(showtime.getAuditorium().getScreenType() != null ? showtime.getAuditorium().getScreenType().getValue() : null);
-        auditoriumDto.setSoundType(showtime.getAuditorium().getSoundType() != null ? showtime.getAuditorium().getSoundType().name() : null);
+        auditoriumDto.setScreenType(
+                showtime.getAuditorium().getScreenType() != null ? showtime.getAuditorium().getScreenType().getValue()
+                        : null);
+        auditoriumDto.setSoundType(
+                showtime.getAuditorium().getSoundType() != null ? showtime.getAuditorium().getSoundType().name()
+                        : null);
         response.setAuditorium(auditoriumDto);
 
         response.setSelectedSeats(seatDtos);
